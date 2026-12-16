@@ -1,0 +1,68 @@
+"""按验证集 MAE 选择权重，训练入口不接收测试集。"""
+
+import time
+
+import numpy as np
+import torch
+from torch.nn.functional import l1_loss
+from torch.utils.data import DataLoader, Subset
+
+from .upstream import DYNAMIC_PARAMETERS
+
+
+def preview_subset(dataset, limit):
+    indices = np.linspace(0, len(dataset) - 1, min(limit, len(dataset)), dtype=int)
+    return Subset(dataset, indices.tolist())
+
+
+def _epoch(model, loader, optimizer=None):
+    training = optimizer is not None
+    model.network.train(training)
+    total = 0.0
+    with torch.set_grad_enabled(training):
+        for index, (history, target, calendar) in enumerate(loader):
+            if training:
+                optimizer.zero_grad(set_to_none=True)
+            prediction = model.forward(history, calendar)
+            loss = l1_loss(prediction, target.to(prediction.device))
+            if not loss.isfinite().item():
+                raise FloatingPointError("训练或验证损失无效。")
+            if training:
+                loss.backward()
+                if index == 0:
+                    for name in DYNAMIC_PARAMETERS:
+                        gradient = getattr(model.network, name).grad
+                        if gradient is None or not gradient.isfinite().all():
+                            raise FloatingPointError(f"动态图梯度无效 {name}")
+                optimizer.step()
+            total += loss.item() * len(history)
+    return total / len(loader.dataset)
+
+
+def fit(model, train, validation, settings, checkpoint, seed, log):
+    batch_size = settings.getint("batch_size")
+    train_loader = DataLoader(train, batch_size=batch_size, shuffle=True,
+                              generator=torch.Generator().manual_seed(seed))
+    val_loader = DataLoader(validation, batch_size=batch_size)
+    optimizer = torch.optim.Adam(model.network.parameters(), lr=settings.getfloat("learning_rate"))
+    schedule = torch.optim.lr_scheduler.StepLR(optimizer, step_size=settings.getint("decay_epoch"), gamma=0.9)
+    best, best_epoch = float("inf"), 0
+    started = time.perf_counter()
+    for epoch in range(1, settings.getint("epochs") + 1):
+        train_loss = _epoch(model, train_loader, optimizer)
+        val_loss = _epoch(model, val_loader)
+        schedule.step()
+        log(f"epoch {epoch:03d} train MAE {train_loss:.4f} val MAE {val_loss:.4f} "
+            f"elapsed {time.perf_counter() - started:.1f}s")
+        if val_loss < best:
+            best, best_epoch = val_loss, epoch
+            torch.save({
+                "state_dict": {key: value.cpu() for key, value in model.network.state_dict().items()},
+                "mean": model.mean,
+                "std": model.std,
+                "positions": model.positions.cpu(),
+                "best_epoch": epoch,
+            }, checkpoint)
+        elif epoch - best_epoch >= settings.getint("patience"):
+            break
+    return best_epoch, best
