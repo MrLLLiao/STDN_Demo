@@ -1,0 +1,3 @@
+[submodule "third_party/STDN"]
+	path = third_party/STDN
+	url = https://github.com/roarer008/STDN
