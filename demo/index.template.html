@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>JiNan / STDN 交通预测回放</title>
+  <style>__STYLES__</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag">STDN / JiNan</span>
+    <h1>交通流预测回放</h1>
+    <p class="muted">从最后一条观测出发，比较接下来 <span id="duration"></span> 分钟的预测与事后真值。当前展示离线回放。</p>
+    <p id="scope"></p>
+  </header>
+  <section class="summary" aria-label="整个测试集指标">
+    <div><small>STDN · 测试集 MAE</small><strong id="stdnMAE"></strong></div>
+    <div><small>持平 · 测试集 MAE</small><strong id="baseMAE"></strong></div>
+    <div><small>测试窗口 / 回放样本</small><strong id="counts"></strong></div>
+  </section>
+  <section class="controls" aria-label="回放控件">
+    <label>测试窗口<select id="window"></select></label>
+    <label>路口编号<input type="number" id="node" min="0" value="0" step="1"></label>
+    <label><span id="horizonText">预测步长</span><input id="horizon" aria-label="预测步长" type="range" min="1" value="1"></label>
+    <button id="play" type="button" aria-pressed="false">播放步长</button>
+  </section>
+  <div class="grid">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>路网示意图</h2>
+        <label><span class="muted">节点颜色</span>
+          <select id="layer">
+            <option value="stdn">STDN 预测流量</option>
+            <option value="actual">真实流量</option>
+            <option value="error">STDN 绝对误差</option>
+            <option value="gain">相对持平的误差下降</option>
+          </select>
+        </label>
+      </div>
+      <small class="muted">点选节点查看曲线。布局仅表示静态路网连接，不含地理坐标或模型学习的动态图。</small>
+      <svg id="graph" viewBox="0 0 580 400" role="img" aria-label="静态路网示意。可用路口编号选择节点。"></svg>
+      <div id="colorbar"></div>
+      <div class="scale"><small id="scaleMin"></small><small id="scaleMax"></small></div>
+    </section>
+    <section class="panel">
+      <h2 id="seriesTitle">路口曲线</h2>
+      <p class="muted" id="clock"></p>
+      <div class="legend">
+        <span style="--key:#8abaff">历史观测</span><span style="--key:#e7f0f4">真实未来值</span>
+        <span style="--key:#6be8ce">STDN</span><span style="--key:#ffc070">持平</span>
+      </div>
+      <svg id="series" viewBox="0 0 580 310" role="img" aria-label="流量预测折线图"></svg>
+      <p id="selected" aria-live="polite"></p>
+    </section>
+  </div>
+  <details>
+    <summary>按步长误差与运行记录</summary>
+    <p class="muted" id="prov"></p>
+    <table>
+      <thead><tr><th>未来分钟</th><th>STDN MAE</th><th>持平 MAE</th><th>STDN RMSE</th><th>持平 RMSE</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="muted">全步长 RMSE 先汇总平方误差再开根。导出的 MAPE 排除零标签。</p>
+  </details>
+</main>
+<script type="application/json" id="payload">__REPLAY_DATA__</script>
+<script>__SCRIPT__</script>
+</body>
+</html>
