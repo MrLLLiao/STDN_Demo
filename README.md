@@ -71,6 +71,8 @@ prediction = model.predict(history, calendar)
 
 新权重内含训练集均值、标准差和拉普拉斯位置编码。旧权重缺少编码时按运行配置读取原始 CSV。分析解码器时可运行 `python -B scripts/lesson_attention.py --window 143 --node 0`，支持 `--run`，依赖 Matplotlib。结果写入该实验的 `lesson/`，再次分析会替换该目录内的同名产物。
 
+参考向量的功能分化见 [第四课](docs/lesson-reference-clusters.md)：用三个槽位的消融响应聚类 406 个节点，并对照逐头注意力。入口为 `python -B scripts/lesson_reference_clusters.py --run <run_id>`，产物写入该运行的 `lesson/clusters/`。
+
 核对回放时应使用同一份权重、运行配置、设备、批大小与批次顺序。当前保留 PyTorch 默认计算精度，CPU、CUDA 以及不同批大小的输出可能略有差别。固定随机种子也不保证多次 GPU 训练逐位一致。正式实验应记录精度设置，并分别报告各次运行。
 
 ## 编译论文

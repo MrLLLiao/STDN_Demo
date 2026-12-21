@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate Python and notebooks
+        shell: bash
+        run: |
+          python -m compileall -q stdn_demo scripts
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for path in Path("notebooks").glob("*.ipynb"):
+              notebook = json.loads(path.read_text(encoding="utf-8"))
+              assert notebook["nbformat"] >= 4
+              for cell in notebook["cells"]:
+                  if cell.get("cell_type") == "code":
+                      compile("".join(cell.get("source", [])), str(path), "exec")
+          PY
+          git diff --check

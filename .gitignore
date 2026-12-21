@@ -286,3 +286,27 @@ cython_debug/
 /.graphflow/
 /.ruff_cache/
 /outputs/
+
+# Local IDE and browser automation state
+.idea/
+.playwright-mcp/
+
+# Notebook and experiment by-products
+.ipynb_checkpoints/
+/artifacts/kaggle_multiseed/*/
+!/artifacts/kaggle_multiseed/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.npy
+*.pkl
+*.pickle
+*.parquet
+*.log
+
+# Local secrets and machine files
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

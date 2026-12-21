@@ -1,6 +1,7 @@
 """协调单次实验、运行记录与回放导出。"""
 
 import hashlib
+import os
 import random
 import subprocess
 import sys
@@ -52,7 +53,12 @@ def provenance():
 
 
 def run(config_path, device_name, preview, windows):
-    device = torch.device(device_name)
+    distributed = "RANK" in os.environ and "WORLD_SIZE" in os.environ
+    if distributed and not torch.distributed.is_initialized():
+        torch.distributed.init_process_group(backend="nccl")
+    rank = torch.distributed.get_rank() if distributed else 0
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    device = torch.device(f"cuda:{local_rank}" if distributed else device_name)
     if device.type == "cuda":
         if not torch.cuda.is_available():
             raise ValueError("CUDA 不可用，请检查 llm313 或指定 --device cpu。")
@@ -70,7 +76,8 @@ def run(config_path, device_name, preview, windows):
     raw = archive.with_name("JiNan.npz")
     history, horizon = settings.getint("num_his"), settings.getint("num_pred")
     minutes = data.getint("time_slice_size")
-    print(f"JiNan | {device} | torch {torch.__version__} | preview={preview}", flush=True)
+    if rank == 0:
+        print(f"JiNan | {device} | torch {torch.__version__} | DDP={distributed} | world={torch.distributed.get_world_size() if distributed else 1} | preview={preview}", flush=True)
     train = load_split(archive, config, "train")
     validation = load_split(archive, config, "val")
     mean, std = training_stats(train)
@@ -80,11 +87,18 @@ def run(config_path, device_name, preview, windows):
     adjacency, positions = load_graph(config, device)
     model = Forecaster(config, positions, mean, std)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    run_id = f"jinan-{'preview' if preview else 'full'}-{stamp}-{uuid.uuid4().hex[:6]}"
+    run_id = f"jinan-{'preview' if preview else 'full'}-{stamp}-{uuid.uuid4().hex[:6]}" if rank == 0 else ""
+    if distributed:
+        payload = [run_id]
+        torch.distributed.broadcast_object_list(payload, src=0)
+        run_id = payload[0]
     run_dir = RUNS / run_id
-    run_dir.mkdir(parents=True, exist_ok=False)
-    with (run_dir / "config.conf").open("w", encoding="utf-8") as destination:
-        config.write(destination)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    if rank == 0:
+        with (run_dir / "config.conf").open("w", encoding="utf-8") as destination:
+            config.write(destination)
+    if distributed:
+        torch.distributed.barrier()
     sources = [
         archive, edges, run_dir / "config.conf", ROOT / "scripts/export_demo.py",
         *sorted(Path(__file__).parent.glob("*.py")),
@@ -103,9 +117,12 @@ def run(config_path, device_name, preview, windows):
         "source_hashes": {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha(path)
                           for path in sources},
     }
-    write_json(run_dir / "run.json", manifest)
+    if rank == 0:
+        write_json(run_dir / "run.json", manifest)
 
     def log(message):
+        if rank != 0:
+            return
         print(message, flush=True)
         with (run_dir / "train.log").open("a", encoding="utf-8") as output:
             output.write(message + "\n")
@@ -114,6 +131,11 @@ def run(config_path, device_name, preview, windows):
     checkpoint = run_dir / "best.pt"
     best_epoch, best = fit(model, train, validation, settings, checkpoint, SEED, log)
     del model, train, validation
+    if distributed:
+        torch.distributed.barrier()
+    if rank != 0:
+        torch.distributed.destroy_process_group()
+        return None
     predictor = Forecaster.from_run(run_dir, device)
     test = load_split(archive, config, "test")
     indices = np.linspace(0, len(test) - 1, min(windows, len(test)), dtype=int).tolist()
@@ -128,4 +150,6 @@ def run(config_path, device_name, preview, windows):
     destination = export_replay(manifest, adjacency, selected, times)
     log(f"Test STDN MAE {results['STDN']['mae']:.4f} | persistence MAE {results['Persistence']['mae']:.4f}")
     log(f"Replay: {destination}")
+    if distributed:
+        torch.distributed.destroy_process_group()
     return destination

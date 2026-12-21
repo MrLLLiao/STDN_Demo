@@ -74,7 +74,8 @@ class Forecaster:
         inputs = (history.to(self.positions.device) - self.mean) / self.std
         mask = None if self.network.training else "test"
         output = self.network(inputs, calendar.cpu(), self.positions, self.mode, mask)
-        expected = (len(history), self.network.num_pred, self.network.num_of_vertices, 1)
+        network = self.network.module if isinstance(self.network, torch.nn.parallel.DistributedDataParallel) else self.network
+        expected = (len(history), network.num_pred, network.num_of_vertices, 1)
         if output.shape != expected:
             raise ValueError(f"预测形状 {output.shape} 与预期 {expected} 不符。")
         return output * self.std + self.mean
