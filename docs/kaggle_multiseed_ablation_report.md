@@ -43,3 +43,9 @@ PeMS04 的 15 个运行全部成功。PeMS07 有 2 个运行失败，分别为 `
 对 `PEMS07/sin_relu_add/seed=1` 和 `PEMS07/no_sin/seed=3` 进行了补跑尝试。两次 `torchrun` 均返回码 1，未解析到测试指标。随后汇总单元因 Kaggle 内核重启后缺少 `artifacts/kaggle_multiseed/raw_results.csv` 中断。当前仓库中的 PeMS07 结果仍然是有效运行的统计，不能视为完整三种子统计。
 
 因此本次提交不填入推测值，也不把失败种子纳入均值和标准差。待 Kaggle 重新执行两个目标种子并导出日志后，再更新为完整三种子表格。
+
+## 后续复查
+
+已恢复 Kaggle 内核中的 `raw_results.csv` 重建逻辑和预处理逻辑，并确认重新生成了 `PEMS07/samples_12_12_5.npz`。两个目标运行随后再次启动，`sin_relu_add seed=1` 在 Kaggle 会话中以 `SIGTERM` 结束，未产生测试指标，另一个目标种子也未形成可核验的完整输出。日志显示这次终止发生在会话运行窗口内，不能归因于显存溢出。
+
+本报告仍保留有效运行统计，不把此次失败重试当作实验结果。完整三种子表格需要在新的 Kaggle 会话中单独运行两个目标种子，并保存对应的 `train_retry.log`。
